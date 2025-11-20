@@ -1,0 +1,94 @@
+@startuml Frontend Activity Diagram
+
+!theme blueprint
+
+title Customer Support Ticket System - Frontend Activity Diagram
+
+start
+
+:User Opens Application;
+
+if (User Authenticated?) then (yes)
+  :Redirect to Dashboard;
+else (no)
+  :Show Landing Page;
+  :Navigate to Login Page;
+  :Enter Email & Password;
+  
+  if (Form Valid?) then (yes)
+    :Submit Login Request;
+    :Store Token in LocalStorage;
+    :Set Auth Context;
+    :Redirect to Dashboard;
+  else (no)
+    :Show Validation Error;
+    stop
+  endif
+endif
+
+:Display Dashboard;
+:Fetch User Stats;
+:Load Recent Tickets;
+
+if (User Role = Admin?) then (yes)
+  :Show Admin Menu;
+  :Open User Management;
+  :Fetch All Users;
+  :Display User List;
+else (no)
+  :Show User Menu;
+endif
+
+:Navigate to Ticket List;
+:Apply Filters;
+:Fetch Tickets from API;
+:Display Ticket List;
+
+if (User clicks Create Ticket?) then (yes)
+  :Open Create Ticket Page;
+  :Fill Ticket Form;
+  
+  if (Form Valid?) then (yes)
+    :Submit Ticket;
+    :Invalidate Cache;
+    :Show Success Message;
+    :Redirect to Ticket List;
+  else (no)
+    :Show Validation Error;
+    stop
+  endif
+  
+else if (User clicks View Ticket?) then (yes)
+  :Open Ticket Detail;
+  :Fetch Ticket Data;
+  :Display Comments;
+  
+else if (Admin clicks Delete?) then (yes)
+  :Show Delete Modal;
+  
+  if (Confirm Delete?) then (yes)
+    :Delete Ticket via API;
+    :Invalidate Cache;
+    :Show Success Toast;
+    :Refresh Ticket List;
+  else (no)
+    :Cancel Delete;
+    :Close Modal;
+  endif
+endif
+
+:User Continues Using App;
+
+if (Click Logout?) then (yes)
+  :Clear LocalStorage;
+  :Clear Auth Context;
+  :Clear Query Cache;
+  :Redirect to Landing Page;
+  stop
+else (no)
+  :Continue Session;
+endif
+
+stop
+
+@enduml

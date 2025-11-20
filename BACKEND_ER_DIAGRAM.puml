@@ -1,0 +1,74 @@
+@startuml Backend ER Diagram
+
+!theme blueprint
+
+title Customer Support Ticket System - Backend ER Diagram
+
+' Define entities with attributes
+
+entity "User" as USER {
+  * _id : ObjectId
+  * email : string
+  * domain : string
+  --
+  name : string
+  password : string (hashed)
+  role : enum (customer, agent, admin)
+  createdAt : datetime
+  updatedAt : datetime
+}
+
+entity "Ticket" as TICKET {
+  * _id : ObjectId
+  * customer : ObjectId (FK)
+  * subject : string
+  --
+  description : string
+  category : string
+  priority : enum (LOW, MEDIUM, HIGH, URGENT)
+  status : enum (OPEN, IN_PROGRESS, RESOLVED, CLOSED)
+  customerEmail : string
+  customerDomain : string
+  assignedTo : ObjectId (FK)
+  createdAt : datetime
+  updatedAt : datetime
+}
+
+entity "Comment" as COMMENT {
+  * _id : ObjectId
+  * ticket : ObjectId (FK)
+  * user : ObjectId (FK)
+  --
+  text : string
+  createdAt : datetime
+}
+
+entity "AuditLog" as AUDIT {
+  * _id : ObjectId
+  * user : ObjectId (FK)
+  * action : string
+  --
+  resource : string
+  resourceId : ObjectId
+  description : string
+  ipAddress : string
+  timestamp : datetime
+}
+
+' Define relationships
+
+USER ||--o{ TICKET : "creates"
+USER ||--o{ TICKET : "assigned to"
+USER ||--o{ COMMENT : "writes"
+USER ||--o{ AUDIT : "generates"
+
+TICKET ||--o{ COMMENT : "has"
+TICKET }o--|| USER : "belongs to"
+TICKET }o--o| USER : "assigned to"
+
+COMMENT }o--|| TICKET : "on"
+COMMENT }o--|| USER : "by"
+
+AUDIT }o--|| USER : "performed by"
+
+@enduml

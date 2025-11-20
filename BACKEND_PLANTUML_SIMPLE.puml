@@ -1,0 +1,67 @@
+@startuml
+
+title Customer Support Ticket System - Backend Flows
+
+participant "Express Server" as Server
+participant "Routes" as Routes
+participant "Middleware" as Middleware
+participant "Controllers" as Controllers
+participant "Models" as Models
+database "MongoDB" as DB
+
+note over Server, DB
+  **Backend Architecture**
+  Server → Routes → Middleware → Controllers → Models → MongoDB
+  Routes: /auth, /tickets, /users, /admin
+end note
+
+== User Registration Flow ==
+
+== User Registration Flow ==
+
+actor Client
+Client -> Server: POST /auth/register
+Server -> Controllers: register()
+Controllers -> Models: Check duplicate
+Models -> DB: findOne({email})
+DB --> Models: null
+Controllers -> Models: Hash & create
+Models -> DB: save()
+DB --> Models: User created
+Controllers --> Server: 201 {token, user}
+Server --> Client: Response
+
+== Create Ticket Flow ==
+
+actor Customer
+Customer -> Server: POST /tickets (+ token)
+Server -> Middleware: Verify JWT
+Middleware --> Server: Authenticated
+Server -> Controllers: createTicket()
+Controllers -> Models: Check duplicate
+Models -> DB: findOne({subject})
+DB --> Models: null
+Models -> DB: save()
+DB --> Models: Ticket created
+Controllers --> Server: 201 {ticket}
+Server --> Customer: Response
+
+== Delete User with Cascade ==
+
+actor Admin
+Admin -> Server: DELETE /users/:id
+Server -> Middleware: Verify admin
+Middleware --> Server: Authorized
+Server -> Controllers: deleteUser()
+Controllers -> Models: deleteMany({customer: userId})
+note right: Delete tickets first
+Models -> DB: deleteMany()
+DB --> Models: Tickets deleted
+Controllers -> Models: deleteOne({_id: userId})
+note right: Then delete user
+Models -> DB: deleteOne()
+DB --> Models: User deleted
+Controllers --> Server: 200 {success}
+Server --> Admin: Response
+
+@enduml

@@ -1,0 +1,1059 @@
+@startuml Customer Support Ticket System - Complete Backend Diagrams
+
+' ============================================================================
+' 1. ENTITY RELATIONSHIP DIAGRAM (ER DIAGRAM)
+' ============================================================================
+
+@startuml ER-Diagram
+!theme cerulean-outline
+skinparam linetype ortho
+skinparam backgroundColor #FEFEFE
+skinparam roundcorner 10
+
+' Color scheme for entities
+skinparam class {
+    BackgroundColor<<User>> #B3E5FC
+    BorderColor<<User>> #0277BD
+    BackgroundColor<<Ticket>> #C8E6C9
+    BorderColor<<Ticket>> #2E7D32
+    BackgroundColor<<AuditLog>> #FFE0B2
+    BorderColor<<AuditLog>> #EF6C00
+    BackgroundColor<<Embedded>> #E1BEE7
+    BorderColor<<Embedded>> #6A1B9A
+}
+
+title **Entity Relationship Diagram**\nCustomer Support Ticket System (CSTS) Backend\n
+
+' USER Entity
+entity "**USER**" as User <<User>> {
+  **Primary Key**
+  --
+  + _id : ObjectId <<PK>>
+  --
+  **Attributes**
+  --
+  + name : String(2-50) [required]
+  + email : String [unique, required]
+  + password : String [hashed, bcrypt]
+  + role : Enum(customer, agent, admin)
+  + domain : String [auto-extracted]
+  + phone : String [optional]
+  + department : String [optional]
+  + isActive : Boolean [default: true]
+  --
+  **Embedded Document**
+  --
+  + agentStats : {
+      ticketsAssigned : Number
+      ticketsResolved : Number
+      averageResolutionTime : Number
+  }
+  --
+  **Timestamps**
+  --
+  + createdAt : Date
+  + updatedAt : Date
+  --
+  **Indexes**
+  --
+  • email (unique)
+  • domain + role (compound)
+  • role + isActive (compound)
+}
+
+' TICKET Entity
+entity "**TICKET**" as Ticket <<Ticket>> {
+  **Primary Key**
+  --
+  + _id : ObjectId <<PK>>
+  --
+  **Foreign Keys**
+  --
+  + customer : ObjectId <<FK>> → User
+  + assignedTo : ObjectId <<FK>> → User
+  --
+  **Attributes**
+  --
+  + subject : String(5-200) [required]
+  + description : String(10-2000) [required]
+  + status : Enum(OPEN, IN_PROGRESS, RESOLVED, CLOSED)
+  + priority : Enum(LOW, MEDIUM, HIGH, URGENT)
+  + category : String [optional]
+  + tags : [String] [optional]
+  --
+  **Denormalized Fields** (Performance)
+  --
+  + customerName : String [cached]
+  + customerEmail : String [cached]
+  + customerDomain : String [multi-tenancy]
+  + assignedToName : String [cached]
+  --
+  **Embedded Arrays**
+  --
+  + comments : [Comment]
+  + attachments : [Attachment]
+  --
+  **Timestamps**
+  --
+  + createdAt : Date
+  + updatedAt : Date
+  + resolvedAt : Date [nullable]
+  + resolutionTime : Number [milliseconds]
+  --
+  **Indexes**
+  --
+  • customerDomain + status (compound) ⚡⚡⚡
+  • customer + createdAt (compound)
+  • assignedTo + status (compound) ⚡⚡⚡
+  • status + createdAt (compound)
+  • priority + status (compound)
+}
+
+' AUDITLOG Entity
+entity "**AUDITLOG**" as AuditLog <<AuditLog>> {
+  **Primary Key**
+  --
+  + _id : ObjectId <<PK>>
+  --
+  **Foreign Keys**
+  --
+  + performedBy : ObjectId <<FK>> → User
+  + entityId : ObjectId [polymorphic]
+  + ticketRef : ObjectId <<FK>> → Ticket [optional]
+  --
+  **Attributes**
+  --
+  + action : Enum(17 types) [required]
+  + entityType : Enum(TICKET, USER, COMMENT, AUTH)
+  + performedByName : String [cached]
+  + performedByRole : String [cached]
+  + domain : String [multi-tenancy]
+  --
+  **Embedded Documents**
+  --
+  + changes : {
+      before : Object [state snapshot]
+      after : Object [state snapshot]
+  }
+  + metadata : {
+      ipAddress : String
+      userAgent : String
+      description : String
+  }
+  --
+  **Timestamps**
+  --
+  + createdAt : Date [permanent retention]
+  --
+  **Indexes**
+  --
+  • ticketRef + createdAt (compound)
+  • performedBy + createdAt (compound)
+  • domain + createdAt (compound)
+  • entityType + entityId (compound)
+}
+
+' COMMENT Embedded Schema
+entity "**COMMENT**\n(Embedded)" as Comment <<Embedded>> {
+  + _id : ObjectId [auto-generated]
+  + text : String(1-1000) [required]
+  + author : ObjectId → User
+  + authorName : String [denormalized]
+  + authorRole : String [denormalized]
+  + timestamp : Date [default: now]
+}
+
+' ATTACHMENT Embedded Schema
+entity "**ATTACHMENT**\n(Embedded)" as Attachment <<Embedded>> {
+  + _id : ObjectId [auto-generated]
+  + filename : String [required]
+  + url : String [required]
+  + uploadedBy : ObjectId → User
+  + uploadedByName : String [denormalized]
+  + uploadedAt : Date [default: now]
+}
+
+' Relationships
+User ||--o{ Ticket : "creates\n(customer)"
+User ||--o{ Ticket : "handles\n(assignedTo)"
+User ||--o{ AuditLog : "performs\nactions"
+Ticket ||--o{ AuditLog : "tracks\nchanges"
+Ticket ||--o{ Comment : "contains"
+Ticket ||--o{ Attachment : "has"
+User ||--o{ Comment : "authors"
+User ||--o{ Attachment : "uploads"
+
+' Multi-Tenancy Note
+note right of User
+  **MULTI-TENANCY**
+  Domain extracted from email:
+  user@amazon.com → domain: "amazon.com"
+  
+  All queries filtered by domain
+  for data isolation
+end note
+
+note right of Ticket
+  **DENORMALIZATION**
+  Customer/Agent names cached
+  for 2-4x read speedup
+  
+  Embedded arrays for
+  comments & attachments
+  (accessed together)
+end note
+
+note right of AuditLog
+  **COMPLIANCE TRACKING**
+  17 Action Types:
+  • USER_CREATED, UPDATED, DELETED
+  • LOGIN_SUCCESS, LOGIN_FAILED
+  • TICKET_CREATED, ASSIGNED
+  • STATUS_CHANGED, COMMENT_ADDED
+  • And 8 more...
+  
+  Permanent retention (GDPR)
+end note
+
+' Legend
+legend bottom right
+  **Entity Types**
+  |<#B3E5FC>| User Collection |
+  |<#C8E6C9>| Ticket Collection |
+  |<#FFE0B2>| AuditLog Collection |
+  |<#E1BEE7>| Embedded Schemas |
+  
+  **Relationship Cardinality**
+  ||--o{ : One to Many
+  
+  **Performance Ratings**
+  ⚡⚡⚡ : Critical (5-50ms)
+  
+  **Index Types**
+  • Compound Index (2+ fields)
+  • Unique Index (no duplicates)
+endlegend
+
+@enduml
+
+' ============================================================================
+' 2. CLASS DIAGRAM
+' ============================================================================
+
+@startuml Class-Diagram
+!theme blueprint
+skinparam linetype polyline
+skinparam backgroundColor #F8F9FA
+skinparam roundcorner 5
+
+' Color scheme
+skinparam class {
+    BackgroundColor<<Model>> #4FC3F7
+    BorderColor<<Model>> #0277BD
+    BackgroundColor<<Controller>> #81C784
+    BorderColor<<Controller>> #2E7D32
+    BackgroundColor<<Middleware>> #FFD54F
+    BorderColor<<Middleware>> #F57C00
+    BackgroundColor<<Route>> #BA68C8
+    BorderColor<<Route>> #6A1B9A
+}
+
+title **Class Diagram**\nCustomer Support Ticket System - Backend Architecture\n
+
+package "Models (Mongoose Schemas)" <<Model>> {
+    
+    class User <<Model>> {
+        **Fields**
+        --
+        - _id : ObjectId
+        - name : String
+        - email : String
+        - password : String
+        - role : String
+        - domain : String
+        - phone : String
+        - department : String
+        - isActive : Boolean
+        - agentStats : Object
+        - createdAt : Date
+        - updatedAt : Date
+        ==
+        **Instance Methods**
+        --
+        + comparePassword(password : String) : Boolean
+        + extractDomain() : String
+        ==
+        **Static Methods**
+        --
+        + {static} findByDomain(domain : String) : User[]
+        + {static} findActiveAgents(domain : String) : User[]
+        ==
+        **Virtual Properties**
+        --
+        + ticketCount : Number
+        + resolvedTicketCount : Number
+        ==
+        **Middleware (Pre-save)**
+        --
+        + hashPassword() : void
+        + extractDomainFromEmail() : void
+    }
+    
+    class Ticket <<Model>> {
+        **Fields**
+        --
+        - _id : ObjectId
+        - subject : String
+        - description : String
+        - status : String
+        - priority : String
+        - category : String
+        - tags : String[]
+        - customer : ObjectId
+        - customerName : String
+        - customerEmail : String
+        - customerDomain : String
+        - assignedTo : ObjectId
+        - assignedToName : String
+        - comments : Comment[]
+        - attachments : Attachment[]
+        - createdAt : Date
+        - updatedAt : Date
+        - resolvedAt : Date
+        - resolutionTime : Number
+        ==
+        **Instance Methods**
+        --
+        + addComment(comment : Object) : void
+        + addAttachment(attachment : Object) : void
+        + changeStatus(newStatus : String) : void
+        + assignToAgent(agentId : ObjectId) : void
+        + calculateResolutionTime() : Number
+        ==
+        **Static Methods**
+        --
+        + {static} findByDomain(domain : String) : Ticket[]
+        + {static} findByStatus(status : String, domain : String) : Ticket[]
+        + {static} getTicketStats(domain : String) : Object
+        ==
+        **Virtual Properties**
+        --
+        + isOpen : Boolean
+        + isResolved : Boolean
+        + commentCount : Number
+    }
+    
+    class AuditLog <<Model>> {
+        **Fields**
+        --
+        - _id : ObjectId
+        - action : String
+        - entityType : String
+        - entityId : ObjectId
+        - performedBy : ObjectId
+        - performedByName : String
+        - performedByRole : String
+        - changes : Object
+        - metadata : Object
+        - ticketRef : ObjectId
+        - domain : String
+        - createdAt : Date
+        ==
+        **Static Methods**
+        --
+        + {static} logAction(actionData : Object) : AuditLog
+        + {static} getTicketAuditTrail(ticketId : ObjectId) : AuditLog[]
+        + {static} getUserActivity(userId : ObjectId) : AuditLog[]
+        + {static} getRecentActivity(domain : String, limit : Number) : AuditLog[]
+    }
+    
+    class Comment <<Embedded>> {
+        - _id : ObjectId
+        - text : String
+        - author : ObjectId
+        - authorName : String
+        - authorRole : String
+        - timestamp : Date
+    }
+    
+    class Attachment <<Embedded>> {
+        - _id : ObjectId
+        - filename : String
+        - url : String
+        - uploadedBy : ObjectId
+        - uploadedByName : String
+        - uploadedAt : Date
+    }
+}
+
+package "Controllers (Business Logic)" <<Controller>> {
+    
+    class AuthController <<Controller>> {
+        **Methods**
+        --
+        + register(req, res) : Promise<Response>
+        + login(req, res) : Promise<Response>
+        + logout(req, res) : Promise<Response>
+        + getProfile(req, res) : Promise<Response>
+        + updateProfile(req, res) : Promise<Response>
+        + changePassword(req, res) : Promise<Response>
+    }
+    
+    class TicketController <<Controller>> {
+        **Methods**
+        --
+        + createTicket(req, res) : Promise<Response>
+        + getTickets(req, res) : Promise<Response>
+        + getTicketById(req, res) : Promise<Response>
+        + updateTicket(req, res) : Promise<Response>
+        + deleteTicket(req, res) : Promise<Response>
+        + updateTicketStatus(req, res) : Promise<Response>
+        + addComment(req, res) : Promise<Response>
+        + getTicketStats(req, res) : Promise<Response>
+    }
+    
+    class UserController <<Controller>> {
+        **Methods**
+        --
+        + getUsers(req, res) : Promise<Response>
+        + getUserById(req, res) : Promise<Response>
+        + updateUser(req, res) : Promise<Response>
+        + deleteUser(req, res) : Promise<Response>
+        + getAgents(req, res) : Promise<Response>
+        + getUserStats(req, res) : Promise<Response>
+    }
+    
+    class AuditController <<Controller>> {
+        **Methods**
+        --
+        + getRecentActivity(req, res) : Promise<Response>
+        + getTicketAuditTrail(req, res) : Promise<Response>
+        + getUserActivityLog(req, res) : Promise<Response>
+        + getAuditLogs(req, res) : Promise<Response>
+        + getAuditStats(req, res) : Promise<Response>
+    }
+    
+    class AnalyticsController <<Controller>> {
+        **Methods**
+        --
+        + getDashboardOverview(req, res) : Promise<Response>
+        + getTicketTrends(req, res) : Promise<Response>
+        + getAgentPerformance(req, res) : Promise<Response>
+        + getCustomerSatisfaction(req, res) : Promise<Response>
+    }
+}
+
+package "Middleware" <<Middleware>> {
+    
+    class AuthMiddleware <<Middleware>> {
+        **Methods**
+        --
+        + protect(req, res, next) : Promise<void>
+        + restrictTo(...roles) : Function
+        + authorize(action) : Function
+    }
+    
+    class ValidatorMiddleware <<Middleware>> {
+        **Methods**
+        --
+        + validateRegister() : ValidationChain[]
+        + validateLogin() : ValidationChain[]
+        + validateTicket() : ValidationChain[]
+        + validateComment() : ValidationChain[]
+    }
+    
+    class ErrorHandlerMiddleware <<Middleware>> {
+        **Methods**
+        --
+        + globalErrorHandler(err, req, res, next) : Response
+        + notFoundHandler(req, res, next) : Response
+    }
+}
+
+package "Routes (API Endpoints)" <<Route>> {
+    
+    class AuthRoutes <<Route>> {
+        + POST /api/auth/register
+        + POST /api/auth/login
+        + POST /api/auth/logout
+        + GET /api/auth/profile
+        + PUT /api/auth/profile
+        + PUT /api/auth/change-password
+    }
+    
+    class TicketRoutes <<Route>> {
+        + POST /api/tickets
+        + GET /api/tickets
+        + GET /api/tickets/:id
+        + PUT /api/tickets/:id
+        + DELETE /api/tickets/:id
+        + PUT /api/tickets/:id/status
+        + POST /api/tickets/:id/comments
+        + GET /api/tickets/stats
+    }
+    
+    class UserRoutes <<Route>> {
+        + GET /api/users
+        + GET /api/users/:id
+        + PUT /api/users/:id
+        + DELETE /api/users/:id
+        + GET /api/users/agents
+        + GET /api/users/:id/stats
+    }
+    
+    class AuditRoutes <<Route>> {
+        + GET /api/audit/recent
+        + GET /api/audit/tickets/:id
+        + GET /api/audit/users/:id
+        + GET /api/audit/logs
+        + GET /api/audit/stats
+    }
+    
+    class AnalyticsRoutes <<Route>> {
+        + GET /api/analytics/dashboard
+        + GET /api/analytics/trends
+        + GET /api/analytics/performance
+        + GET /api/analytics/satisfaction
+    }
+}
+
+' Relationships
+User "1" -- "0..*" Ticket : creates/handles
+Ticket "1" *-- "0..*" Comment : contains
+Ticket "1" *-- "0..*" Attachment : has
+User "1" -- "0..*" AuditLog : performs
+Ticket "1" -- "0..*" AuditLog : tracked by
+
+AuthController ..> User : uses
+TicketController ..> Ticket : uses
+TicketController ..> AuditLog : logs to
+UserController ..> User : uses
+AuditController ..> AuditLog : uses
+AnalyticsController ..> Ticket : aggregates
+AnalyticsController ..> User : aggregates
+
+AuthRoutes ..> AuthController : calls
+TicketRoutes ..> TicketController : calls
+UserRoutes ..> UserController : calls
+AuditRoutes ..> AuditController : calls
+AnalyticsRoutes ..> AnalyticsController : calls
+
+AuthRoutes ..> AuthMiddleware : uses
+TicketRoutes ..> AuthMiddleware : uses
+TicketRoutes ..> ValidatorMiddleware : uses
+
+note right of User
+  **Multi-Tenancy Support**
+  Domain auto-extracted
+  from email address
+end note
+
+note right of Ticket
+  **Denormalization**
+  Caches user names
+  for performance
+end note
+
+note bottom of AuthMiddleware
+  **JWT Authentication**
+  Token expiry: 7 days
+  Bcrypt salt rounds: 10
+end note
+
+@enduml
+
+' ============================================================================
+' 3. SEQUENCE DIAGRAM - Create Ticket Flow
+' ============================================================================
+
+@startuml Sequence-Create-Ticket
+!theme sketchy-outline
+skinparam backgroundColor #FFFFFF
+skinparam sequenceMessageAlign center
+
+title **Sequence Diagram: Create Ticket Flow**\nAuthentication → Validation → Creation → Audit Logging\n
+
+actor Customer as "Customer\n(Browser)" #LightBlue
+participant Router as "Express\nRouter" #LightGreen
+participant Auth as "Auth\nMiddleware" #LightYellow
+participant Validator as "Validator\nMiddleware" #LightYellow
+participant Controller as "Ticket\nController" #LightCoral
+participant UserModel as "User\nModel" #LightPink
+participant TicketModel as "Ticket\nModel" #LightPink
+database MongoDB as "MongoDB" #LightGray
+participant AuditModel as "AuditLog\nModel" #LightPink
+
+Customer -> Router : POST /api/tickets\n{subject, description, priority}
+activate Router
+
+Router -> Auth : protect()
+activate Auth
+Auth -> Auth : Verify JWT Token
+Auth -> Auth : Extract User ID from Token
+Auth --> Router : req.user = {id, role, domain}
+deactivate Auth
+
+Router -> Validator : validateTicket()
+activate Validator
+Validator -> Validator : Check subject length (5-200)
+Validator -> Validator : Check description (10-2000)
+Validator -> Validator : Validate priority enum
+alt Validation Failed
+    Validator --> Router : 400 Bad Request\n{errors: [...]}
+    Router --> Customer : 400 Bad Request
+else Validation Passed
+    Validator --> Router : next()
+    deactivate Validator
+    
+    Router -> Controller : createTicket(req, res)
+    activate Controller
+    
+    Controller -> UserModel : findById(req.user.id)
+    activate UserModel
+    UserModel -> MongoDB : Query User Collection
+    activate MongoDB
+    MongoDB --> UserModel : User Document
+    deactivate MongoDB
+    UserModel --> Controller : {name, email, domain}
+    deactivate UserModel
+    
+    Controller -> Controller : Prepare Ticket Data:\n- customer: userId\n- customerName: user.name\n- customerEmail: user.email\n- customerDomain: user.domain\n- status: 'OPEN'
+    
+    Controller -> TicketModel : create(ticketData)
+    activate TicketModel
+    TicketModel -> TicketModel : Validate Schema
+    TicketModel -> MongoDB : Insert Ticket Document
+    activate MongoDB
+    MongoDB --> TicketModel : Ticket Created\n{_id, ...}
+    deactivate MongoDB
+    TicketModel --> Controller : Ticket Object
+    deactivate TicketModel
+    
+    Controller -> AuditModel : logAction({\n  action: 'TICKET_CREATED',\n  entityType: 'TICKET',\n  performedBy: userId,\n  ticketRef: ticketId\n})
+    activate AuditModel
+    AuditModel -> MongoDB : Insert AuditLog Document
+    activate MongoDB
+    MongoDB --> AuditModel : AuditLog Created
+    deactivate MongoDB
+    AuditModel --> Controller : Audit Logged
+    deactivate AuditModel
+    
+    Controller --> Router : 201 Created\n{ticket: {...}}
+    deactivate Controller
+    Router --> Customer : 201 Created\n{success: true, data: ticket}
+end
+deactivate Router
+
+note over Customer, AuditModel
+  **Key Features:**
+  • JWT authentication validates user
+  • Input validation ensures data quality
+  • Denormalization caches user info
+  • Multi-tenancy via domain field
+  • Audit trail for compliance
+end note
+
+@enduml
+
+' ============================================================================
+' 4. SEQUENCE DIAGRAM - Get Tickets (Multi-Tenancy)
+' ============================================================================
+
+@startuml Sequence-Get-Tickets
+!theme vibrant
+skinparam backgroundColor #F5F5F5
+
+title **Sequence Diagram: Get Tickets (Multi-Tenancy)**\nDomain-Based Filtering\n
+
+actor User as "User\n(Agent/Customer)" #87CEEB
+participant Router as "Express\nRouter" #90EE90
+participant Auth as "Auth\nMiddleware" #FFD700
+participant Controller as "Ticket\nController" #FF6B6B
+participant UserModel as "User\nModel" #FFB6C1
+participant TicketModel as "Ticket\nModel" #FFB6C1
+database MongoDB as "MongoDB\n(Indexed)" #D3D3D3
+
+User -> Router : GET /api/tickets\n?status=OPEN&page=1&limit=10
+activate Router
+
+Router -> Auth : protect()
+activate Auth
+Auth -> Auth : Verify JWT Token
+Auth --> Router : req.user = {id, role, domain}
+deactivate Auth
+
+Router -> Controller : getTickets(req, res)
+activate Controller
+
+Controller -> UserModel : findById(req.user.id)
+activate UserModel
+UserModel -> MongoDB : Query: {_id: userId}
+activate MongoDB
+MongoDB --> UserModel : User Document
+deactivate MongoDB
+UserModel --> Controller : {domain: 'amazon.com', role: 'agent'}
+deactivate UserModel
+
+Controller -> Controller : Build Query Filter:\nif (role === 'customer') {\n  filter.customer = userId\n} else if (role === 'agent') {\n  filter.customerDomain = user.domain\n}\nfilter.status = req.query.status
+
+Controller -> TicketModel : find(filter)\n.skip((page-1)*limit)\n.limit(limit)\n.populate('customer', 'name email')\n.populate('assignedTo', 'name')
+activate TicketModel
+
+TicketModel -> MongoDB : Query with Index:\n{customerDomain: 'amazon.com', status: 'OPEN'}\nUSING INDEX: customerDomain_status
+activate MongoDB
+MongoDB -> MongoDB : Index Scan (10-50ms)
+MongoDB --> TicketModel : Ticket Documents []
+deactivate MongoDB
+
+TicketModel -> MongoDB : Populate Customer & Agent
+activate MongoDB
+MongoDB --> TicketModel : Populated Documents
+deactivate MongoDB
+
+TicketModel --> Controller : Tickets Array
+deactivate TicketModel
+
+Controller -> Controller : Apply Pagination Metadata:\n- currentPage\n- totalPages\n- totalCount
+
+Controller --> Router : 200 OK\n{tickets: [...], pagination: {...}}
+deactivate Controller
+
+Router --> User : 200 OK\n{success: true, data: tickets}
+deactivate Router
+
+note over User, MongoDB
+  **Multi-Tenancy Isolation:**
+  • Customer: Sees only own tickets
+  • Agent: Sees only domain tickets
+  • Admin: Sees all domain tickets
+  
+  **Performance:**
+  • Compound index: customerDomain + status
+  • Response time: 10-50ms
+  • Cursor-based pagination
+end note
+
+@enduml
+
+' ============================================================================
+' 5. ACTIVITY DIAGRAM - Ticket Lifecycle
+' ============================================================================
+
+@startuml Activity-Ticket-Lifecycle
+!theme black-knight
+skinparam backgroundColor #FAFAFA
+
+title **Activity Diagram: Complete Ticket Lifecycle**\nFrom Creation to Resolution\n
+
+start
+
+:User Authenticates;
+
+if (Authentication Valid?) then (yes)
+    :Extract User Role & Domain;
+    
+    partition "**Ticket Creation**" #LightBlue {
+        :Customer Submits Ticket;
+        :Validate Input Data;
+        if (Validation Passed?) then (yes)
+            :Extract Customer Domain;
+            :Create Ticket (Status: OPEN);
+            :Denormalize Customer Info;
+            :Log Audit: TICKET_CREATED;
+        else (no)
+            :Return 400 Bad Request;
+            stop
+        endif
+    }
+    
+    partition "**Ticket Assignment**" #LightGreen {
+        if (Role = Admin?) then (yes)
+            :Admin Views All Domain Tickets;
+            :Select Agent for Assignment;
+        else (Role = Agent?)
+            :Agent Views Domain Tickets;
+            :Auto-assign or Manual Selection;
+        else (Customer)
+            :Customer Views Own Tickets;
+        endif
+        
+        if (Ticket Assigned?) then (yes)
+            :Update assignedTo Field;
+            :Update Agent Stats;
+            :Log Audit: TICKET_ASSIGNED;
+        endif
+    }
+    
+    partition "**Ticket Processing**" #LightYellow {
+        :Agent Opens Ticket;
+        :Change Status to IN_PROGRESS;
+        :Log Audit: STATUS_CHANGED;
+        
+        repeat
+            :Agent Analyzes Issue;
+            if (Need Customer Info?) then (yes)
+                :Add Comment (Request Info);
+                :Log Audit: COMMENT_ADDED;
+                :Wait for Customer Response;
+                :Customer Adds Comment;
+                :Log Audit: COMMENT_ADDED;
+            endif
+            
+            if (Attachment Needed?) then (yes)
+                :Upload Attachment;
+                :Log Audit: ATTACHMENT_UPLOADED;
+            endif
+            
+            :Work on Resolution;
+        repeat while (Issue Resolved?) is (no)
+        -> yes;
+    }
+    
+    partition "**Ticket Resolution**" #LightCoral {
+        :Agent Resolves Issue;
+        :Change Status to RESOLVED;
+        :Add Resolution Comment;
+        :Calculate Resolution Time;
+        :Update Agent Stats;
+        :Log Audit: STATUS_CHANGED;
+        
+        :Notify Customer;
+        
+        if (Customer Satisfied?) then (yes)
+            :Customer Closes Ticket;
+            :Change Status to CLOSED;
+            :Log Audit: STATUS_CHANGED;
+        else (no)
+            :Customer Reopens Ticket;
+            :Status back to OPEN;
+            :Log Audit: TICKET_UPDATED;
+            backward :Return to Processing;
+        endif
+    }
+    
+    partition "**Analytics & Reporting**" #LightPink {
+        fork
+            :Update Ticket Statistics;
+        fork again
+            :Update Agent Performance Metrics;
+        fork again
+            :Generate Dashboard Data;
+        end fork
+    }
+    
+    :Ticket Lifecycle Complete;
+    
+else (Authentication Failed)
+    :Return 401 Unauthorized;
+    stop
+endif
+
+stop
+
+legend right
+    **Status Flow:**
+    OPEN → IN_PROGRESS → RESOLVED → CLOSED
+    
+    **Audit Actions:**
+    • TICKET_CREATED
+    • TICKET_ASSIGNED
+    • STATUS_CHANGED
+    • COMMENT_ADDED
+    • ATTACHMENT_UPLOADED
+    
+    **Domain Filtering:**
+    Applied at every query
+endlegend
+
+@enduml
+
+' ============================================================================
+' 6. COMPONENT DIAGRAM - Backend Architecture
+' ============================================================================
+
+@startuml Component-Architecture
+!theme mars
+skinparam backgroundColor #F9F9F9
+skinparam componentStyle rectangle
+
+title **Component Diagram: Backend Architecture**\nCustomer Support Ticket System\n
+
+package "Frontend Layer" {
+    [React Application] as Frontend #LightBlue
+}
+
+package "API Gateway" {
+    [Express Router] as Router #LightGreen
+    [Rate Limiter\n(100 req/15min)] as RateLimit #Yellow
+    [CORS Middleware] as CORS #Yellow
+    [Helmet Security] as Helmet #Yellow
+}
+
+package "Authentication Layer" {
+    [JWT Auth Middleware] as JWT #Orange
+    [Bcrypt Password Hash] as Bcrypt #Orange
+    [Session Management] as Session #Orange
+}
+
+package "Validation Layer" {
+    [Express Validator] as Validator #Cyan
+    [Schema Validation] as SchemaVal #Cyan
+}
+
+package "Business Logic Layer" {
+    [Auth Controller\n(6 methods)] as AuthCtrl #Pink
+    [Ticket Controller\n(8 methods)] as TicketCtrl #Pink
+    [User Controller\n(6 methods)] as UserCtrl #Pink
+    [Audit Controller\n(5 methods)] as AuditCtrl #Pink
+    [Analytics Controller\n(4 methods)] as AnalyticsCtrl #Pink
+}
+
+package "Data Access Layer" {
+    [User Model] as UserModel #LightGreen
+    [Ticket Model] as TicketModel #LightGreen
+    [AuditLog Model] as AuditModel #LightGreen
+    [Mongoose ODM] as Mongoose #LightGreen
+}
+
+database "Database Layer" {
+    database "MongoDB\n(3 Collections)" as MongoDB #LightGray {
+        [User Collection\n(14+ indexes)] as UserDB
+        [Ticket Collection\n(8+ indexes)] as TicketDB
+        [AuditLog Collection\n(4+ indexes)] as AuditDB
+    }
+}
+
+package "External Services" {
+    [Email Service\n(Future)] as Email #LightYellow
+    [File Storage\n(AWS S3)] as S3 #LightYellow
+}
+
+' Connections
+Frontend --> Router : HTTP/REST API
+Router --> RateLimit
+Router --> CORS
+Router --> Helmet
+RateLimit --> JWT
+JWT --> Validator
+Validator --> AuthCtrl
+Validator --> TicketCtrl
+Validator --> UserCtrl
+Validator --> AuditCtrl
+Validator --> AnalyticsCtrl
+
+AuthCtrl --> UserModel
+AuthCtrl --> Bcrypt
+AuthCtrl --> Session
+TicketCtrl --> TicketModel
+TicketCtrl --> AuditModel
+UserCtrl --> UserModel
+AuditCtrl --> AuditModel
+AnalyticsCtrl --> TicketModel
+AnalyticsCtrl --> UserModel
+
+UserModel --> Mongoose
+TicketModel --> Mongoose
+AuditModel --> Mongoose
+
+Mongoose --> MongoDB
+UserModel ..> UserDB
+TicketModel ..> TicketDB
+AuditModel ..> AuditDB
+
+TicketCtrl ..> Email : notify
+TicketCtrl ..> S3 : upload attachments
+
+note right of JWT
+  **Security Features:**
+  • JWT 7-day expiry
+  • Bcrypt 10 salt rounds
+  • Role-based access
+  • Rate limiting
+end note
+
+note right of MongoDB
+  **Performance:**
+  • 14+ compound indexes
+  • Connection pooling
+  • Query optimization
+  • Aggregation pipelines
+end note
+
+note bottom of Mongoose
+  **Multi-Tenancy:**
+  Domain-based isolation
+  applied in all queries
+end note
+
+@enduml
+
+' ============================================================================
+' 7. DEPLOYMENT DIAGRAM
+' ============================================================================
+
+@startuml Deployment-Diagram
+!theme cyborg
+skinparam backgroundColor #F5F5F5
+
+title **Deployment Diagram**\nProduction Environment\n
+
+node "Client Devices" {
+    [Web Browser] as Browser #LightBlue
+    [Mobile App] as Mobile #LightBlue
+}
+
+node "Frontend Server\n(Vercel/Netlify)" {
+    artifact "React Build\n(Static Files)" as ReactBuild #LightGreen
+}
+
+node "Backend Server\n(Node.js)\nPort: 5000" {
+    artifact "Express Application" as Express #Orange
+    component "API Endpoints\n(30 routes)" as API #Yellow
+    component "Middleware Stack" as Middleware #Yellow
+    component "Controllers\n(5 modules)" as Controllers #Pink
+}
+
+node "Database Server\n(MongoDB Atlas)" {
+    database "MongoDB Cluster" as MongoDB #LightGray {
+        [User Collection] as UserColl
+        [Ticket Collection] as TicketColl
+        [AuditLog Collection] as AuditColl
+    }
+}
+
+node "External Services" {
+    cloud "AWS S3\n(File Storage)" as S3 #LightYellow
+    cloud "Email Provider\n(Future)" as EmailProvider #LightYellow
+}
+
+' Connections
+Browser --> ReactBuild : HTTPS
+Mobile --> ReactBuild : HTTPS
+ReactBuild --> Express : REST API\n(HTTP/HTTPS)
+Express --> API
+API --> Middleware
+Middleware --> Controllers
+Controllers --> MongoDB : Mongoose Connection\n(Port: 27017)
+Controllers --> S3 : Upload Files
+Controllers --> EmailProvider : Send Notifications
+
+note right of Express
+  **Environment Variables:**
+  • PORT=5000
+  • MONGODB_URI
+  • JWT_SECRET
+  • JWT_EXPIRE=7d
+  • NODE_ENV=production
+end note
+
+note right of MongoDB
+  **Database Configuration:**
+  • Replica Set (3 nodes)
+  • Automatic Failover
+  • Connection Pooling
+  • SSL/TLS Enabled
+end note
+
+@enduml
+
+@enduml

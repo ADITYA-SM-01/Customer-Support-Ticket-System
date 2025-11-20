@@ -1,0 +1,128 @@
+@startuml Frontend Sequence Diagram
+
+!theme blueprint
+
+title Customer Support Ticket System - Frontend Sequence Diagram
+
+actor User
+participant "Login Page" as Login
+participant "Auth Context" as Auth
+participant "Axios Client" as Axios
+participant "LocalStorage" as Storage
+participant "Router" as Router
+participant "Dashboard" as Dashboard
+participant "Ticket List" as TicketList
+participant "Modal" as Modal
+participant "Query Cache" as Cache
+participant "Backend API" as API
+
+== Authentication Flow ==
+
+User -> Login: Enter credentials
+activate Login
+Login -> Login: Validate form
+Login -> Auth: login(email, password)
+activate Auth
+Auth -> Axios: POST /auth/login
+activate Axios
+Axios -> API: HTTP Request
+activate API
+API --> Axios: 200 OK {token, user}
+deactivate API
+Axios --> Auth: Response data
+deactivate Axios
+Auth -> Storage: Store token
+Auth -> Storage: Store user data
+Auth -> Auth: setUser(user)
+Auth -> Auth: setIsAuthenticated(true)
+Auth --> Login: Success
+deactivate Auth
+Login -> Router: Navigate to /dashboard
+deactivate Login
+Router -> Dashboard: Render Dashboard
+activate Dashboard
+Dashboard --> User: Show Dashboard
+deactivate Dashboard
+
+== Fetch Tickets Flow ==
+
+User -> TicketList: Navigate to Tickets
+activate TicketList
+TicketList -> Cache: useQuery(['tickets'])
+activate Cache
+Cache -> Axios: GET /tickets
+activate Axios
+Axios -> Storage: Get token
+Axios -> Axios: Add Authorization header
+Axios -> API: HTTP Request
+activate API
+API --> Axios: 200 OK {tickets[]}
+deactivate API
+Axios --> Cache: Response data
+deactivate Axios
+Cache -> Cache: Store in cache
+Cache --> TicketList: Return tickets
+deactivate Cache
+TicketList --> User: Display ticket list
+deactivate TicketList
+
+== Delete Ticket Flow (Admin) ==
+
+User -> TicketList: Click delete button
+activate TicketList
+TicketList -> Modal: Open confirmation modal
+activate Modal
+Modal --> User: Show confirmation
+User -> Modal: Click confirm
+Modal -> TicketList: handleConfirm()
+deactivate Modal
+TicketList -> Cache: useMutation(deleteTicket)
+activate Cache
+Cache -> Axios: DELETE /tickets/:id
+activate Axios
+Axios -> Storage: Get token
+Axios -> Axios: Add Authorization header
+Axios -> API: HTTP Request
+activate API
+API -> API: Delete ticket from DB
+API --> Axios: 200 OK {success}
+deactivate API
+Axios --> Cache: Response
+deactivate Axios
+Cache -> Cache: invalidateQueries(['tickets'])
+Cache -> Axios: Refetch tickets
+activate Axios
+Axios -> API: GET /tickets
+activate API
+API --> Axios: Updated tickets[]
+deactivate API
+Axios --> Cache: Fresh data
+deactivate Axios
+Cache --> TicketList: Updated tickets
+deactivate Cache
+TicketList --> User: Show success toast
+TicketList --> User: Display updated list
+deactivate TicketList
+
+== Logout Flow ==
+
+User -> Dashboard: Click logout
+activate Dashboard
+Dashboard -> Auth: logout()
+activate Auth
+Auth -> Storage: Remove token
+Auth -> Storage: Remove user
+Auth -> Auth: setUser(null)
+Auth -> Auth: setIsAuthenticated(false)
+Auth -> Cache: clear()
+activate Cache
+Cache -> Cache: Clear all cached data
+Cache --> Auth: Done
+deactivate Cache
+Auth --> Dashboard: Success
+deactivate Auth
+Dashboard -> Router: Navigate to /
+deactivate Dashboard
+Router --> User: Show Landing Page
+
+@enduml

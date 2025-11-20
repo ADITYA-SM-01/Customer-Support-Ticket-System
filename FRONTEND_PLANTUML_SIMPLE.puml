@@ -1,0 +1,206 @@
+@startuml Frontend Architecture
+
+title Customer Support Ticket System - Frontend (Very Simple)
+
+skinparam rectangle {
+    BackgroundColor LightBlue
+    BorderColor Navy
+}
+
+skinparam cloud {
+    BackgroundColor LightGray
+    BorderColor Gray
+}
+
+skinparam database {
+    BackgroundColor LightYellow
+    BorderColor Orange
+}
+
+rectangle "Browser" as Browser
+rectangle "React App" as React
+rectangle "Pages" as Pages
+rectangle "State Management" as State
+rectangle "API Layer" as API
+cloud "Backend" as Backend
+database "Local Storage" as Storage
+
+Browser --> React
+React --> Pages
+Pages --> State
+State --> API
+API --> Storage
+API --> Backend
+
+note right of React
+  - index.js
+  - App.js
+  - Router
+end note
+
+note right of Pages
+  - Landing
+  - Login/Register
+  - Dashboard
+  - Tickets
+  - Admin
+end note
+
+note right of State
+  - AuthContext
+  - TanStack Query
+end note
+
+note right of API
+  - Axios Client
+end note
+
+@enduml
+
+@startuml Login Flow
+
+title User Login Process
+
+actor User
+participant "Login\nPage" as Login
+participant "Auth\nContext" as Auth
+participant "Backend\nAPI" as Backend
+
+User -> Login: Enter email & password
+Login -> Auth: login()
+Auth -> Backend: POST /auth/login
+Backend --> Auth: token + user data
+Auth -> Auth: Save to localStorage
+Auth --> Login: Success
+Login --> User: Redirect to Dashboard
+
+@enduml
+
+@startuml Create Ticket
+
+title Create Ticket Process
+
+actor Customer
+participant "Create\nTicket" as Create
+participant "Axios" as Axios
+participant "Backend" as Backend
+participant "Ticket\nList" as List
+
+Customer -> Create: Fill form
+Create -> Axios: POST /tickets
+Axios -> Backend: HTTP Request
+Backend --> Axios: New ticket
+Axios --> Create: Success
+Create -> List: Refresh list
+List --> Customer: Show new ticket
+
+@enduml
+
+@startuml Component Tree
+
+title Component Hierarchy
+
+component "index.js" as Index
+component "App.js" as App
+component "Layout" as Layout
+component "Navbar" as Navbar
+component "Sidebar" as Sidebar
+component "Pages" as Pages
+
+Index --> App
+App --> Layout
+Layout --> Navbar
+Layout --> Sidebar
+Layout --> Pages
+
+@enduml
+
+@startuml State Types
+
+title State Management
+
+package "Local State" {
+    [Form Inputs]
+    [UI Toggles]
+}
+
+package "Global State" {
+    [Auth Context]
+}
+
+package "Server State" {
+    [TanStack Query]
+}
+
+[Form Inputs] --> [Auth Context]
+[Auth Context] --> [TanStack Query]
+
+@enduml
+
+@startuml Routes
+
+title Routing Structure
+
+folder "Public Routes" {
+    [Landing]
+    [Login]
+    [Register]
+}
+
+folder "Protected Routes" {
+    [Dashboard]
+    [Tickets]
+    [Profile]
+}
+
+folder "Admin Routes" {
+    [User Management]
+    [Audit Trail]
+}
+
+@enduml
+
+@startuml User Journey
+
+title Complete User Flow
+
+start
+:Visit Website;
+:Load React App;
+if (Logged in?) then (yes)
+    :Show Dashboard;
+else (no)
+    :Show Landing;
+    :Click Login;
+    :Enter Credentials;
+    :Verify Login;
+    :Store Token;
+    :Show Dashboard;
+endif
+:View Tickets;
+:Create Ticket;
+:Submit Form;
+:Save to Backend;
+:Update UI;
+stop
+
+@enduml
+
+@startuml Data Flow
+
+title API Data Flow
+
+rectangle "Component" as Comp
+rectangle "TanStack Query" as Query
+rectangle "Axios" as Axios
+cloud "Backend API" as API
+
+Comp -> Query: useQuery()
+Query -> Axios: HTTP GET
+Axios -> API: Request
+API --> Axios: Response
+Axios --> Query: Data
+Query --> Comp: Render
+
+@enduml
+

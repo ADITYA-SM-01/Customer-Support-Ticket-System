@@ -1,0 +1,86 @@
+@startuml Frontend Architecture ER Diagram
+
+!theme blueprint
+
+title Customer Support Ticket System - Frontend Architecture (ER Diagram)
+
+' Define entities with attributes
+
+entity "User Session" as US {
+  * token : string
+  * user_id : string
+  --
+  email : string
+  role : string
+  isAuthenticated : boolean
+}
+
+entity "Page" as PG {
+  * page_id : string
+  * route : string
+  --
+  name : string
+  access_level : string
+  requires_auth : boolean
+}
+
+entity "Component" as CP {
+  * component_id : string
+  * name : string
+  --
+  type : string
+  parent_id : string
+}
+
+entity "Route Guard" as RG {
+  * guard_id : string
+  * type : string
+  --
+  redirect_path : string
+  required_role : string
+}
+
+entity "API Request" as AR {
+  * request_id : string
+  * endpoint : string
+  --
+  method : string
+  has_token : boolean
+  timestamp : datetime
+}
+
+entity "Query Cache" as QC {
+  * cache_key : string
+  --
+  data : json
+  stale_time : int
+  last_fetched : datetime
+}
+
+entity "Local Storage" as LS {
+  * storage_key : string
+  --
+  value : string
+  timestamp : datetime
+}
+
+' Define relationships
+
+US ||--o{ AR : "initiates"
+US ||--|| LS : "stored in"
+
+PG }o--|| RG : "protected by"
+PG ||--o{ CP : "contains"
+PG ||--o{ AR : "triggers"
+
+AR ||--o| QC : "cached as"
+AR }o--|| US : "authenticated by"
+
+CP }o--|| PG : "rendered in"
+
+QC }o--|| AR : "from"
+
+RG }o--|| US : "validates"
+
+@enduml
+

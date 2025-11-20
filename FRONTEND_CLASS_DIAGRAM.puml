@@ -1,0 +1,109 @@
+@startuml Frontend Class Diagram
+
+!theme blueprint
+
+title Customer Support Ticket System - Frontend Class Diagram
+
+' Base Classes
+abstract class Component {
+  # props : object
+  # state : object
+  + render() : JSX.Element
+}
+
+' Page Classes
+class Page {
+  - route : string
+  - requiresAuth : boolean
+  + render() : JSX.Element
+  + fetchData() : Promise
+}
+
+class LoginPage extends Page {
+  - email : string
+  - password : string
+  + handleSubmit() : Promise
+  + validateForm() : boolean
+}
+
+class DashboardPage extends Page {
+  - stats : object
+  + fetchStats() : Promise
+}
+
+class TicketListPage extends Page {
+  - tickets : array
+  + fetchTickets() : Promise
+  + deleteTicket(id) : Promise
+}
+
+' UI Components
+class Navbar {
+  - user : object
+  + logout() : void
+  + navigateTo(path) : void
+}
+
+class Modal {
+  - title : string
+  + open() : void
+  + close() : void
+  + handleConfirm() : void
+}
+
+' Routing
+class Router {
+  - routes : array
+  + navigate(path) : void
+}
+
+class RouteGuard {
+  - requiredRole : string
+  + canActivate(user) : boolean
+}
+
+' State Management
+class AuthContext {
+  - user : object
+  - token : string
+  + login(email, password) : Promise
+  + logout() : void
+}
+
+class QueryClient {
+  - cache : Map
+  + invalidateQueries(key) : void
+  + refetchQueries(key) : Promise
+}
+
+' API Layer
+class AxiosClient {
+  - baseURL : string
+  + get(url) : Promise
+  + post(url, data) : Promise
+  + delete(url) : Promise
+}
+
+class Interceptor {
+  + onRequest(config) : object
+  + onError(error) : void
+}
+
+' Relationships
+Component <|-- Page
+Page <|-- LoginPage
+Page <|-- DashboardPage
+Page <|-- TicketListPage
+
+Page --> Router
+Page --> AuthContext
+Page --> QueryClient
+
+Router --> RouteGuard
+RouteGuard --> AuthContext
+
+QueryClient --> AxiosClient
+AxiosClient --> Interceptor
+Interceptor --> AuthContext
+
+@enduml

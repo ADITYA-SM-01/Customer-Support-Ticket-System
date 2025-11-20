@@ -1,0 +1,141 @@
+@startuml Backend Class Diagram
+
+!theme blueprint
+
+title Customer Support Ticket System - Backend Class Diagram
+
+' Models
+class User {
+  - _id : ObjectId
+  - email : string
+  - password : string
+  - name : string
+  - role : string
+  - domain : string
+  --
+  + save() : Promise
+  + comparePassword(password) : boolean
+  + toJSON() : object
+}
+
+class Ticket {
+  - _id : ObjectId
+  - customer : ObjectId
+  - subject : string
+  - description : string
+  - category : string
+  - priority : string
+  - status : string
+  - assignedTo : ObjectId
+  --
+  + save() : Promise
+  + updateStatus(status) : Promise
+  + assignTo(userId) : Promise
+}
+
+class AuditLog {
+  - _id : ObjectId
+  - user : ObjectId
+  - action : string
+  - resource : string
+  - timestamp : Date
+  --
+  + save() : Promise
+  + {static} create(data) : Promise
+}
+
+' Controllers
+class AuthController {
+  + register(req, res) : Promise
+  + login(req, res) : Promise
+  + deleteAccount(req, res) : Promise
+  + getProfile(req, res) : Promise
+}
+
+class TicketController {
+  + getAllTickets(req, res) : Promise
+  + getTicketById(req, res) : Promise
+  + createTicket(req, res) : Promise
+  + updateTicket(req, res) : Promise
+  + deleteTicket(req, res) : Promise
+  + addComment(req, res) : Promise
+}
+
+class UserController {
+  + getAllUsers(req, res) : Promise
+  + getUserById(req, res) : Promise
+  + updateUser(req, res) : Promise
+  + deleteUser(req, res) : Promise
+}
+
+class AuditController {
+  + getAuditLogs(req, res) : Promise
+  + getAuditLogsByUser(req, res) : Promise
+}
+
+' Middleware
+class AuthMiddleware {
+  + protect(req, res, next) : void
+  + restrictTo(...roles) : function
+  + verifyToken(token) : object
+}
+
+class ErrorHandler {
+  + handleError(err, req, res, next) : void
+  + handleValidationError(err) : object
+  + handleDuplicateKeyError(err) : object
+}
+
+class Validator {
+  + validateRegister() : array
+  + validateLogin() : array
+  + validateTicket() : array
+  + handleValidationErrors(req, res, next) : void
+}
+
+' Services
+class JWTService {
+  + {static} generateToken(userId) : string
+  + {static} verifyToken(token) : object
+}
+
+class EmailService {
+  + {static} sendTicketNotification(ticket) : Promise
+  + {static} sendStatusUpdate(ticket) : Promise
+}
+
+' Routes
+class Router {
+  - routes : array
+  + get(path, middleware, controller) : void
+  + post(path, middleware, controller) : void
+  + put(path, middleware, controller) : void
+  + delete(path, middleware, controller) : void
+}
+
+' Relationships
+AuthController --> User : uses
+AuthController --> JWTService : generates token
+AuthController --> AuditLog : logs action
+
+TicketController --> Ticket : CRUD
+TicketController --> User : validates
+TicketController --> EmailService : sends notification
+TicketController --> AuditLog : logs action
+
+UserController --> User : manages
+UserController --> Ticket : cascade delete
+UserController --> AuditLog : logs action
+
+AuditController --> AuditLog : queries
+
+Router --> AuthMiddleware : applies
+Router --> Validator : validates
+Router --> ErrorHandler : handles errors
+
+AuthMiddleware --> JWTService : verifies token
+AuthMiddleware --> User : checks role
+
+Ticket --> User : references
+
+@enduml

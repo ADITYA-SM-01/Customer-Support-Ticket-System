@@ -1,0 +1,107 @@
+@startuml Backend Sequence Diagram
+
+!theme blueprint
+
+title Customer Support Ticket System - Backend Sequence Diagram
+
+actor Client
+participant Server
+participant Auth
+participant Controller
+participant Model
+database MongoDB
+participant JWT
+
+== User Registration ==
+
+Client -> Server: POST /auth/register
+activate Server
+Server -> Controller: register()
+activate Controller
+Controller -> Model: Check duplicate
+Model -> MongoDB: findOne()
+MongoDB --> Model: null
+Controller -> Model: Hash & create user
+Model -> MongoDB: save()
+MongoDB --> Model: User created
+Controller -> JWT: Generate token
+JWT --> Controller: Token
+Controller --> Server: 201 {token, user}
+deactivate Controller
+Server --> Client: Response
+deactivate Server
+
+== Login ==
+
+Client -> Server: POST /auth/login
+activate Server
+Server -> Controller: login()
+activate Controller
+Controller -> Model: Find user
+Model -> MongoDB: findOne({email})
+MongoDB --> Model: User
+Controller -> Controller: Verify password
+Controller -> JWT: Generate token
+JWT --> Controller: Token
+Controller --> Server: 200 {token, user}
+deactivate Controller
+Server --> Client: Response
+deactivate Server
+
+== Create Ticket ==
+
+Client -> Server: POST /tickets (+ token)
+activate Server
+Server -> Auth: Verify token
+Auth -> JWT: Verify
+JWT --> Auth: User ID
+Auth --> Server: Authenticated
+Server -> Controller: createTicket()
+activate Controller
+Controller -> Model: Check duplicate
+Model -> MongoDB: findOne()
+MongoDB --> Model: null
+Controller -> Model: Create ticket
+Model -> MongoDB: save()
+MongoDB --> Model: Ticket created
+Controller --> Server: 201 {ticket}
+deactivate Controller
+Server --> Client: Response
+deactivate Server
+
+== Delete Ticket (Admin) ==
+
+Client -> Server: DELETE /tickets/:id (+ token)
+activate Server
+Server -> Auth: Verify admin
+Auth --> Server: Authorized
+Server -> Controller: deleteTicket()
+activate Controller
+Controller -> Model: Find & delete
+Model -> MongoDB: deleteOne()
+MongoDB --> Model: Deleted
+Controller --> Server: 200 {success}
+deactivate Controller
+Server --> Client: Response
+deactivate Server
+
+== Delete User (Cascade) ==
+
+Client -> Server: DELETE /users/:id (+ token)
+activate Server
+Server -> Auth: Verify admin
+Auth --> Server: Authorized
+Server -> Controller: deleteUser()
+activate Controller
+Controller -> Model: Delete tickets
+Model -> MongoDB: deleteMany({customer})
+MongoDB --> Model: Tickets deleted
+Controller -> Model: Delete user
+Model -> MongoDB: deleteOne()
+MongoDB --> Model: User deleted
+Controller --> Server: 200 {success}
+deactivate Controller
+Server --> Client: Response
+deactivate Server
+
+@enduml

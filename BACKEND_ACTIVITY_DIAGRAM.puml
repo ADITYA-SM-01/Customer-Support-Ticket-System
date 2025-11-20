@@ -1,0 +1,104 @@
+@startuml Backend Activity Diagram
+
+!theme blueprint
+
+title Customer Support Ticket System - Backend Activity Diagram
+
+start
+
+:Receive HTTP Request;
+
+if (Has Auth Token?) then (yes)
+  :Verify JWT Token;
+  if (Valid?) then (yes)
+    :Fetch User from DB;
+  else (no)
+    :Return 401 Unauthorized;
+    stop
+  endif
+else (no)
+  if (Public Route?) then (no)
+    :Return 401 Unauthorized;
+    stop
+  endif
+endif
+
+:Route to Controller;
+
+if (Operation Type?) then (Register)
+  :Validate Input;
+  if (Email Exists?) then (yes)
+    :Return 400 Duplicate;
+    stop
+  else (no)
+    :Hash Password;
+    :Create User in DB;
+    :Generate JWT Token;
+    :Return 201 Created;
+    stop
+  endif
+  
+else if (Login) then
+  :Find User by Email;
+  if (Password Match?) then (yes)
+    :Generate JWT Token;
+    :Return 200 OK;
+    stop
+  else (no)
+    :Return 401 Invalid;
+    stop
+  endif
+  
+else if (Create Ticket) then
+  :Validate Ticket Data;
+  if (Duplicate?) then (yes)
+    :Return 409 Conflict;
+    stop
+  else (no)
+    :Create Ticket in DB;
+    :Return 201 Created;
+    stop
+  endif
+  
+else if (Get Tickets) then
+  :Apply Role Filter;
+  :Fetch from DB;
+  :Filter Orphaned Tickets;
+  :Return 200 OK;
+  stop
+  
+else if (Update Ticket) then
+  if (Ticket Found & Authorized?) then (yes)
+    :Update in DB;
+    :Return 200 OK;
+    stop
+  else (no)
+    :Return 403/404;
+    stop
+  endif
+  
+else if (Delete Ticket) then
+  if (Admin & Found?) then (yes)
+    :Delete from DB;
+    :Return 200 OK;
+    stop
+  else (no)
+    :Return 403/404;
+    stop
+  endif
+  
+else if (Delete User) then
+  if (Admin & Found?) then (yes)
+    :Delete User Tickets (Cascade);
+    :Delete User from DB;
+    :Return 200 OK;
+    stop
+  else (no)
+    :Return 403/404;
+    stop
+  endif
+endif
+
+stop
+
+@enduml
